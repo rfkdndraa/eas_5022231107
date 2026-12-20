@@ -129,8 +129,63 @@ Menghasilkan tabel yaw (rumus manual vs `tf.transformations.euler_from_quaternio
 | `/cmd_vel` | topic | keluaran local planner `move_base` ke diff-drive Gazebo |
 
 ## Hasil
-- Misi patroli: 4 titik di 4 ruangan + kembali ke home, semua SUCCEEDED (lihat `results/patrol_results.csv`).
-- Analisis Soal 5: `tools/soal5_analisis.py` (plot di `results/`).
+
+### Peta (Soal 3)
+
+![Peta turtlebot3_house hasil gmapping](results/peta.png)
+
+### Misi patroli (Soal 4)
+
+Satu misi penuh tanpa teleop: 4 titik di 4 ruangan berbeda, lalu kembali ke titik awal. Semua titik tercapai pada percobaan pertama (`results/patrol_results.csv`).
+
+| No | Titik | x (m) | y (m) | θ (°) | Status | Durasi (s) | Error akhir (m) |
+|---|---|---|---|---|---|---|---|
+| 1 | P1_kiri_bawah | -6.32 | -2.18 | 90.3 | SUCCEEDED | 49.7 | 0.050 |
+| 2 | P2_kiri_atas | -6.35 | 3.58 | -5.4 | SUCCEEDED | 30.0 | 0.000 |
+| 3 | P3_kanan_atas | 3.43 | 2.65 | -66.5 | SUCCEEDED | 63.4 | 0.040 |
+| 4 | P4_kanan_bawah | 5.82 | -2.84 | 154.0 | SUCCEEDED | 45.0 | 0.012 |
+| 5 | start (home) | -2.99 | 1.00 | 0.5 | SUCCEEDED | 62.7 | 0.038 |
+
+Ringkasan (`results/metrics_summary.csv`): jarak tempuh 49.0 m, durasi 249.5 s, jarak rintangan terdekat 0.35 m, 0 kejadian DANGER.
+
+### Arsitektur (Soal 1)
+
+- `rqt_graph` saat misi berjalan: [`docs/rqt_graph.png`](docs/rqt_graph.png)
+- Pohon TF (`rosrun tf view_frames`): [`docs/frames.pdf`](docs/frames.pdf), rantai `map → odom → base_footprint → base_link → base_scan`
+
+### Quaternion ke yaw (Soal 5a)
+
+Rumus umum: `θ = atan2(2(wz + xy), 1 − 2(y² + z²))`. Untuk robot 2D (qx = qy = 0): `θ = 2·atan2(z, w)`, lalu di-wrap ke [−180°, 180°].
+
+Lima sampel `/odom` dari `mission.bag`, dibandingkan dengan `tf.transformations.euler_from_quaternion` dan `/amcl_pose` terdekat (`results/soal5/yaw_comparison.csv`):
+
+| Sampel | t (s) | qz | qw | θ odom manual (°) | θ odom 2D (°) | θ odom tf (°) | \|manual − tf\| (°) | θ AMCL (°) | θ odom − θ AMCL (°) | Δposisi odom–AMCL (m) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 57.7 | -0.70748 | 0.70672 | -90.061 | -90.061 | -90.061 | 1.3e-14 | -90.241 | 0.18 | 0.032 |
+| 2 | 115.5 | 0.68766 | 0.72602 | 86.892 | 86.892 | 86.892 | 1.3e-14 | 86.037 | 0.85 | 0.138 |
+| 3 | 173.2 | 0.02043 | 0.99978 | 2.341 | 2.341 | 2.341 | 1.2e-15 | 0.830 | 1.51 | 0.147 |
+| 4 | 230.9 | 0.71743 | 0.69662 | 91.686 | 91.686 | 91.686 | 1.3e-14 | 94.002 | -2.32 | 0.356 |
+| 5 | 288.7 | -0.99007 | -0.14055 | 163.840 | 163.840 | 163.840 | 0 | 165.393 | -1.55 | 0.311 |
+
+Rumus manual dan `euler_from_quaternion` identik (selisih hanya pembulatan floating point). Sampel 5 memiliki qw < 0: `2·atan2(z, w)` memberi −196°, yang setelah di-wrap sama dengan 163.84°.
+
+### Lintasan odom vs AMCL (Soal 5b)
+
+![Lintasan /odom dan /amcl_pose di atas peta](results/soal5/trajectory_on_map.png)
+
+![Selisih odom–AMCL dan koreksi map→odom terhadap waktu](results/soal5/correction_vs_time.png)
+
+| Besaran | Nilai |
+|---|---|
+| Panjang lintasan | odom 49.37 m, AMCL 49.31 m |
+| Selisih posisi odom–AMCL | rata-rata 0.157 m, maks 0.366 m, akhir 0.220 m |
+| Selisih yaw odom–AMCL | rata-rata 0.68°, maks 2.45° |
+| Koreksi `map→odom` (`/tf`) | translasi maks 0.294 m, akhir 0.269 m; yaw akhir −1.55° |
+
+Selisih odom–AMCL membesar seiring jarak tempuh karena odometri mengintegrasikan putaran roda tanpa koreksi. AMCL mencocokkan `/scan` ke peta dan menerbitkan `map→odom` untuk mengoreksi drift tersebut, sehingga robot tetap tiba di setiap titik dengan error ≤ 5 cm.
+
+### Tautan
+
 - Rosbag (mapping.bag, mission.bag): ISI_TAUTAN_CLOUD_DI_SINI
 - Video demo: ISI_TAUTAN_YOUTUBE_DI_SINI
 
