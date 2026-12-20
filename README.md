@@ -148,6 +148,8 @@ Satu misi penuh tanpa teleop: 4 titik di 4 ruangan berbeda, lalu kembali ke titi
 
 Ringkasan (`results/metrics_summary.csv`): jarak tempuh 49.0 m, durasi 249.5 s, jarak rintangan terdekat 0.35 m, 0 kejadian DANGER.
 
+![RViz saat misi patroli: peta, costmap, partikel AMCL, dan rencana jalur move_base](docs/rviz_misi.png)
+
 ### Arsitektur (Soal 1)
 
 - `rqt_graph` saat misi berjalan: [`docs/rqt_graph.png`](docs/rqt_graph.png)
