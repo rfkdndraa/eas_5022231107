@@ -1,9 +1,38 @@
 # eas_5022231107: Robot Patroli Otonom TurtleBot3
 
-EAS Sistem Robot Otonom (EE234755), ITS. TurtleBot3 Burger di Gazebo (`turtlebot3_house`), ROS 1 Noetic.
-Robot memetakan rumah (gmapping), melokalisasi diri (AMCL), mengunjungi titik patroli lewat `move_base`, lalu kembali ke titik awal tanpa teleop.
+EAS Sistem Robot Otonom (EE234755), Departemen Teknik Elektro ITS, semester gasal 2026/2027.
+Oktavian Rifki Danendra (5022231107).
 
-## Struktur
+TurtleBot3 Burger di Gazebo (`turtlebot3_house`), ROS 1 Noetic. Robot memetakan rumah dengan gmapping, melokalisasi diri dengan AMCL, mengunjungi titik patroli lewat `move_base`, lalu kembali ke titik awal tanpa teleop.
+
+## Daftar isi
+
+- [Instalasi](#instalasi)
+- [Soal 1: Arsitektur sistem](#soal-1-arsitektur-sistem)
+- [Soal 2: Implementasi package ROS](#soal-2-implementasi-package-ros)
+- [Soal 3: Pemetaan (SLAM)](#soal-3-pemetaan-slam)
+- [Soal 4: Misi navigasi otonom](#soal-4-misi-navigasi-otonom)
+- [Soal 5: Pose dan transformasi koordinat](#soal-5-pose-dan-transformasi-koordinat)
+- [Soal 6: Dokumentasi, video, dan rosbag](#soal-6-dokumentasi-video-dan-rosbag)
+- [Penggunaan AI](#penggunaan-ai)
+
+## Instalasi
+
+Ubuntu 20.04 + ROS Noetic (diuji di WSL2).
+
+```bash
+sudo apt install ros-noetic-turtlebot3 ros-noetic-turtlebot3-simulations \
+  ros-noetic-gmapping ros-noetic-slam-gmapping ros-noetic-amcl ros-noetic-move-base \
+  ros-noetic-map-server ros-noetic-dwa-local-planner ros-noetic-navfn
+echo "export TURTLEBOT3_MODEL=burger" >> ~/.bashrc && source ~/.bashrc
+
+mkdir -p ~/catkin_ws/src && cd ~/catkin_ws/src
+git clone https://github.com/rfkdndraa/eas_5022231107.git
+cd ~/catkin_ws && catkin_make && source devel/setup.bash
+mkdir -p ~/eas_bags ~/eas_results
+```
+
+Struktur repositori:
 
 ```
 eas_5022231107/
@@ -15,112 +44,74 @@ eas_5022231107/
 ├── config/    patrol_points.yaml
 ├── maps/      map.pgm, map.yaml
 ├── tools/     soal5_analisis.py, mission_times.py, which_spawn.py (analisis offline)
-├── results/   hasil misi (CSV) dan gambar
+├── results/   hasil misi (CSV), peta, hasil analisis Soal 5
+├── docs/      rqt_graph, pohon TF, screenshot RViz
 ├── CMakeLists.txt
 └── package.xml
 ```
 
-## Instalasi
+## Soal 1: Arsitektur sistem
 
-Ubuntu 20.04 + ROS Noetic.
+### Diagram blok Sense–Think–Act
 
-```bash
-sudo apt install ros-noetic-turtlebot3 ros-noetic-turtlebot3-simulations \
-  ros-noetic-gmapping ros-noetic-amcl ros-noetic-move-base ros-noetic-map-server \
-  ros-noetic-dwa-local-planner ros-noetic-navfn
-echo "export TURTLEBOT3_MODEL=burger" >> ~/.bashrc && source ~/.bashrc
+| Tahap | Blok | Node / paket ROS | Keluaran |
+|---|---|---|---|
+| Sense | Sensor | LDS-01 dan encoder roda (plugin Gazebo) | data mentah |
+| Sense | Akuisisi | `/gazebo` | `/scan`, `/odom`, TF `odom→base_footprint` |
+| Think | Persepsi | `safety_monitor`, costmap `move_base` | `/obstacle_status`, occupancy costmap |
+| Think | Lokalisasi | `map_server`, `amcl` | `/map`, `/amcl_pose`, TF `map→odom` |
+| Think | Perencanaan | `move_base` (global planner NavFn) | rencana jalur global |
+| Think | Keputusan | `mission_manager` | goal `move_base` berikutnya, `/patrol_status` |
+| Act | Kontrol | `move_base` (local planner DWA) | `/cmd_vel` |
+| Act | Aktuator | plugin diff-drive Gazebo | gerak roda |
 
-cd ~/catkin_ws/src
-git clone https://github.com/rfkdndraa/eas_5022231107.git
-cd ~/catkin_ws && catkin_make && source devel/setup.bash
-mkdir -p ~/eas_bags ~/eas_results
-```
+`metrics_logger` berjalan paralel sebagai pencatat metrik dan visualisasi jalur (`/odom_path`, `/amcl_path`).
 
-## Soal 3: Pemetaan
+### rqt_graph
 
-Tiap perintah di terminal terpisah:
+![rqt_graph saat misi berjalan](docs/rqt_graph.png)
 
-```bash
-roslaunch turtlebot3_gazebo turtlebot3_house.launch          # T1: Gazebo
-roslaunch eas_5022231107 mapping.launch                              # T2: gmapping + RViz + rekam ~/eas_bags/mapping.bag
-roslaunch turtlebot3_teleop turtlebot3_teleop_key.launch      # T3: teleop (hanya di tahap ini)
-```
+### Pohon TF
 
-Jelajahi semua ruangan pelan-pelan, lalu simpan peta **sebelum** menutup T2:
+Hasil `rosrun tf view_frames` saat sistem berjalan: [docs/frames.pdf](docs/frames.pdf).
+Rantai utamanya `map → odom → base_footprint → base_link → base_scan`.
 
-```bash
-rosrun map_server map_saver -f $(rospack find eas_5022231107)/maps/map
-```
+| Frame | Peran | Transformasi dari induknya |
+|---|---|---|
+| `map` | frame global tetap, acuan peta hasil SLAM dan titik patroli | — (frame akar) |
+| `odom` | frame odometri: kontinu dan halus, tetapi drift seiring waktu | `map→odom` oleh `amcl` (±5 Hz) |
+| `base_footprint` | proyeksi pusat robot di lantai | `odom→base_footprint` oleh `/gazebo` (30 Hz) |
+| `base_scan` | posisi sensor LDS, asal data `/scan` | statis dari URDF via `robot_state_publisher` |
 
-Tutup T2 (Ctrl+C) agar `mapping.bag` tertutup rapi, lalu cek: `rosbag info ~/eas_bags/mapping.bag`.
+Transformasi `map→odom` diperlukan karena odometri saja akan terus drift. AMCL mencocokkan `/scan` dengan peta, lalu tidak mengubah `/odom`, melainkan menerbitkan koreksi `map→odom`. Dengan begitu, pose robot di frame `map` tetap akurat, sementara `odom` tetap halus untuk kontrol jangka pendek.
 
-## Mengambil titik patroli
+## Soal 2: Implementasi package ROS
 
-Pada TurtleBot3 Gazebo, odometri dimulai dari pose spawn di koordinat dunia (robot spawn di sekitar x = -3, y = 1). Karena gmapping memulai `map` berimpit dengan `odom`, koordinat `map` praktis sama dengan koordinat dunia Gazebo. Ambil titik langsung dari peta:
+### Node buatan sendiri
 
-```bash
-roslaunch turtlebot3_gazebo turtlebot3_house.launch
-roslaunch eas_5022231107 patrol.launch auto_start:=false record:=false
-rviz -d $(rospack find turtlebot3_navigation)/rviz/turtlebot3_navigation.rviz
-rostopic echo /clicked_point      # klik tombol "Publish Point" di RViz, lalu klik di peta
-```
-
-Salin `x, y` ke `config/patrol_points.yaml` (minimal 4 titik, minimal 3 ruangan). `yaw_deg` adalah arah hadap robot di titik itu. Pilih titik yang jauh dari dinding (> 0.4 m).
-
-## Soal 4: Misi patroli
-
-Robot harus di-spawn di posisi yang sama dengan saat mapping. Pose awal AMCL sudah diatur di `patrol.launch` (argumen `init_x`, `init_y`, `init_a`, default -2.988, 1.002, 0.008 rad), jadi tidak perlu 2D Pose Estimate.
-
-```bash
-roslaunch turtlebot3_gazebo turtlebot3_house.launch                                   # T1
-roslaunch eas_5022231107 patrol.launch                                                       # T2: SATU launch untuk semua
-rviz -d $(rospack find turtlebot3_navigation)/rviz/turtlebot3_navigation.rviz         # T3
-```
-
-Di RViz, tambahkan display **Path** untuk `/amcl_path` dan `/odom_path` (warna berbeda) untuk melihat jalur robot.
-
-Mode manual:
-
-```bash
-roslaunch eas_5022231107 patrol.launch auto_start:=false
-rosservice call /start_patrol "{}"            # pakai titik dari YAML
-rosservice call /stop_patrol                  # batalkan misi
-rostopic echo /patrol_status
-rostopic echo /obstacle_status
-```
-
-Setelah misi selesai (log `misi selesai`), tutup T2 dengan Ctrl+C. Keluarannya:
-
-| Berkas | Isi |
+| Node | Fungsi |
 |---|---|
-| `~/eas_bags/mission.bag` | `/odom /amcl_pose /scan /cmd_vel /tf /tf_static` + `/map`, goal, status |
-| `~/eas_results/patrol_results.csv` | status tiap titik, jumlah percobaan, durasi, error posisi akhir |
-| `~/eas_results/metrics_summary.csv` | jarak tempuh, durasi, rintangan terdekat, kejadian DANGER |
+| `mission_manager` | membaca titik patroli dari parameter (YAML), mengirim goal berurutan ke `move_base` lewat actionlib, menangani timeout/retry, kembali ke home, menyimpan `patrol_results.csv` |
+| `safety_monitor` | subscribe `/scan`, menghitung jarak dan sudut rintangan terdekat, publish `ObstacleStatus` |
+| `metrics_logger` | publish `nav_msgs/Path` lintasan odom dan AMCL untuk RViz, mencatat jarak tempuh, durasi, rintangan terdekat, menyimpan `metrics_summary.csv` |
 
-Selalu cek bag sebelum dikumpulkan: `rosbag info ~/eas_bags/mission.bag`.
+### Custom message dan service
 
-## Soal 1: rqt_graph dan pohon TF
+- `msg/ObstacleStatus.msg`: `min_distance`, `angle` (rad, frame `base_scan`), `front_distance`, `level` (SAFE/WARNING/DANGER), `valid`
+- `msg/PatrolStatus.msg`: `state`, `current_index`, `total`, `current_name`, `distance_to_goal`, `reached`, `failed`
+- `srv/StartPatrol.srv`: request `names[]` + `geometry_msgs/Pose2D[] waypoints` (kosong = pakai YAML), response `success`, `message`, `n_waypoints`
 
-Saat misi berjalan:
+Titik patroli tidak ditulis di kode. Titik diambil dari `config/patrol_points.yaml` (dimuat sebagai parameter) atau dikirim lewat service `/start_patrol`.
 
-```bash
-rqt_graph
-rosrun tf view_frames      # menghasilkan frames.pdf di folder aktif
-```
+### Launch
 
-## Soal 5: Analisis rosbag
+`launch/patrol.launch` menjalankan dalam **satu perintah**: `map_server`, `amcl` (pose awal -2.988, 1.002, 0.008 rad), `move_base`, `robot_state_publisher`, ketiga node misi, dan perekam `rosbag`. Gazebo dan RViz dijalankan terpisah.
 
-```bash
-python3 tools/soal5_analisis.py --bag ~/eas_bags/mission.bag --map maps/map.yaml --out results/soal5
-```
-
-Menghasilkan tabel yaw (rumus manual vs `tf.transformations.euler_from_quaternion`, sampel `/odom` dan `/amcl_pose`), plot lintasan `/odom` vs `/amcl_pose` dengan panah θ di atas peta, plot koreksi `map→odom`, dan ringkasan angka.
-
-## Jalur komunikasi
+### Jalur komunikasi dan alasannya
 
 | Jalur | Jenis | Alasan |
 |---|---|---|
-| `/scan`, `/odom`, `/amcl_pose` | topic | data sensor/pose mengalir terus, banyak subscriber |
+| `/scan`, `/odom`, `/amcl_pose` | topic | data sensor/pose mengalir terus, bisa banyak subscriber |
 | `/obstacle_status`, `/patrol_status` | topic | status berkala, tidak butuh balasan |
 | `/odom_path`, `/amcl_path` | topic (latched) | visualisasi RViz |
 | `move_base` | action | goal berdurasi panjang, butuh feedback posisi, dan bisa dibatalkan |
@@ -128,13 +119,62 @@ Menghasilkan tabel yaw (rumus manual vs `tf.transformations.euler_from_quaternio
 | `/stop_patrol` | service (`std_srvs/Trigger`) | perintah sekali kirim |
 | `/cmd_vel` | topic | keluaran local planner `move_base` ke diff-drive Gazebo |
 
-## Hasil
+## Soal 3: Pemetaan (SLAM)
 
-### Peta (Soal 3)
+Tiap perintah di terminal terpisah:
+
+```bash
+roslaunch turtlebot3_gazebo turtlebot3_house.launch          # T1: Gazebo
+roslaunch eas_5022231107 mapping.launch                       # T2: gmapping + RViz + rekam ~/eas_bags/mapping.bag
+roslaunch turtlebot3_teleop turtlebot3_teleop_key.launch      # T3: teleop (hanya di tahap ini)
+```
+
+Setelah semua ruangan terjelajahi, simpan peta **sebelum** menutup T2:
+
+```bash
+rosrun map_server map_saver -f $(rospack find eas_5022231107)/maps/map
+```
+
+Tutup T2 (Ctrl+C) agar `mapping.bag` (`/scan`, `/odom`, `/tf`, `/tf_static`) tertutup rapi, lalu cek dengan `rosbag info ~/eas_bags/mapping.bag`.
 
 ![Peta turtlebot3_house hasil gmapping](results/peta.png)
 
-### Misi patroli (Soal 4)
+Peta: `maps/map.pgm` dan `maps/map.yaml` (resolusi 0.05 m/piksel).
+
+## Soal 4: Misi navigasi otonom
+
+### Mengambil titik patroli
+
+Pada TurtleBot3 Gazebo, odometri dimulai dari pose spawn di koordinat dunia (robot spawn di sekitar x = -3, y = 1). Karena gmapping memulai `map` berimpit dengan `odom`, koordinat `map` praktis sama dengan koordinat dunia Gazebo. Titik diambil dari peta di RViz:
+
+```bash
+roslaunch turtlebot3_gazebo turtlebot3_house.launch
+roslaunch eas_5022231107 patrol.launch auto_start:=false record:=false
+rviz -d $(rospack find turtlebot3_navigation)/rviz/turtlebot3_navigation.rviz
+rostopic echo /clicked_point      # klik "Publish Point" di RViz, lalu klik di peta
+```
+
+Koordinat disalin ke `config/patrol_points.yaml`.
+
+### Menjalankan misi
+
+```bash
+roslaunch turtlebot3_gazebo turtlebot3_house.launch                               # T1
+rviz -d $(rospack find turtlebot3_navigation)/rviz/turtlebot3_navigation.rviz     # T2
+roslaunch eas_5022231107 patrol.launch                                            # T3: SATU launch untuk semua
+```
+
+Misi langsung berjalan (`auto_start: true`) dan direkam ke `~/eas_bags/mission.bag` (`/odom /amcl_pose /scan /cmd_vel /tf /tf_static` + `/map`, goal, dan status). Untuk uji/demo tanpa menimpa bag, tambahkan `record:=false`.
+
+Mode manual:
+
+```bash
+roslaunch eas_5022231107 patrol.launch auto_start:=false
+rosservice call /start_patrol "{}"            # pakai titik dari YAML
+rosservice call /stop_patrol                  # batalkan misi
+```
+
+### Hasil
 
 Satu misi penuh tanpa teleop: 4 titik di 4 ruangan berbeda, lalu kembali ke titik awal. Semua titik tercapai pada percobaan pertama (`results/patrol_results.csv`).
 
@@ -150,14 +190,23 @@ Ringkasan (`results/metrics_summary.csv`): jarak tempuh 49.0 m, durasi 249.5 s, 
 
 ![RViz saat misi patroli: peta, costmap, partikel AMCL, dan rencana jalur move_base](docs/rviz_misi.png)
 
-### Arsitektur (Soal 1)
+## Soal 5: Pose dan transformasi koordinat
 
-- `rqt_graph` saat misi berjalan: [`docs/rqt_graph.png`](docs/rqt_graph.png)
-- Pohon TF (`rosrun tf view_frames`): [`docs/frames.pdf`](docs/frames.pdf), rantai `map → odom → base_footprint → base_link → base_scan`
+```bash
+python3 tools/soal5_analisis.py --bag ~/eas_bags/mission.bag --map maps/map.yaml --out results/soal5
+```
 
-### Quaternion ke yaw (Soal 5a)
+### 5a. Quaternion ke yaw
 
-Rumus umum: `θ = atan2(2(wz + xy), 1 − 2(y² + z²))`. Untuk robot 2D (qx = qy = 0): `θ = 2·atan2(z, w)`, lalu di-wrap ke [−180°, 180°].
+Pose robot 2D adalah (x, y, θ): posisi di bidang lantai dan arah hadap (yaw) terhadap sumbu x frame acuan. ROS menyatakan orientasi dalam quaternion karena satu representasi berlaku untuk 3D, bebas gimbal lock, mudah dikomposisi dan diinterpolasi, dan tidak bermasalah dengan lompatan ±180°.
+
+Rumus umum (dari matriks rotasi, yaw = atan2(R₁₀, R₀₀)):
+
+`θ = atan2(2(wz + xy), 1 − 2(y² + z²))`
+
+Untuk robot 2D, qx = qy = 0, z = sin(θ/2), w = cos(θ/2), sehingga 2wz = sin θ dan 1 − 2z² = cos θ:
+
+`θ = 2·atan2(z, w)`, lalu di-wrap ke [−180°, 180°].
 
 Lima sampel `/odom` dari `mission.bag`, dibandingkan dengan `tf.transformations.euler_from_quaternion` dan `/amcl_pose` terdekat (`results/soal5/yaw_comparison.csv`):
 
@@ -171,7 +220,7 @@ Lima sampel `/odom` dari `mission.bag`, dibandingkan dengan `tf.transformations.
 
 Rumus manual dan `euler_from_quaternion` identik (selisih hanya pembulatan floating point). Sampel 5 memiliki qw < 0: `2·atan2(z, w)` memberi −196°, yang setelah di-wrap sama dengan 163.84°.
 
-### Lintasan odom vs AMCL (Soal 5b)
+### 5b. Lintasan odom vs AMCL
 
 ![Lintasan /odom dan /amcl_pose di atas peta](results/soal5/trajectory_on_map.png)
 
@@ -186,10 +235,12 @@ Rumus manual dan `euler_from_quaternion` identik (selisih hanya pembulatan float
 
 Selisih odom–AMCL membesar seiring jarak tempuh karena odometri mengintegrasikan putaran roda tanpa koreksi. AMCL mencocokkan `/scan` ke peta dan menerbitkan `map→odom` untuk mengoreksi drift tersebut, sehingga robot tetap tiba di setiap titik dengan error ≤ 5 cm.
 
-### Tautan
+## Soal 6: Dokumentasi, video, dan rosbag
 
-- Rosbag (mapping.bag, mission.bag): ISI_TAUTAN_CLOUD_DI_SINI
-- Video demo: ISI_TAUTAN_YOUTUBE_DI_SINI
+- Video demo (Gazebo dan RViz berdampingan, satu misi penuh): ISI_TAUTAN_YOUTUBE_DI_SINI
+- Rosbag (`mapping.bag`, `mission.bag`): ISI_TAUTAN_CLOUD_DI_SINI
+- Laporan PDF: dikumpulkan di myITS Classroom
 
 ## Penggunaan AI
+
 Pengembangan ini dibantu alat AI (Claude). Rincian ada di laporan.
