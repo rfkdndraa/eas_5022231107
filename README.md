@@ -237,8 +237,8 @@ Selisih odom–AMCL membesar seiring jarak tempuh karena odometri mengintegrasik
 
 ## Soal 6: Dokumentasi, video, dan rosbag
 
-- Video demo (Gazebo dan RViz berdampingan, satu misi penuh): ISI_TAUTAN_YOUTUBE_DI_SINI
-- Rosbag (`mapping.bag`, `mission.bag`): ISI_TAUTAN_CLOUD_DI_SINI
+- Video demo (Gazebo dan RViz berdampingan, satu misi penuh): https://youtu.be/CV--aYYcESw?si=DRJQeMzR2Gse_p7q
+- Rosbag (`mapping.bag`, `mission.bag`): https://drive.google.com/drive/folders/1OTMDC5SF3zzRR7VhOKmUJxaioid_3B36?usp=drive_link
 - Laporan PDF: dikumpulkan di myITS Classroom
 
 ## Penggunaan AI
