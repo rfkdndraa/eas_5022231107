@@ -1,0 +1,7 @@
+Durasi bag            : 346.4 s
+Jumlah pesan          : /odom 10393, /amcl_pose 298, map->odom 1732
+Panjang lintasan      : odom 49.37 m, AMCL 49.31 m
+Selisih posisi odom-AMCL: rata-rata 0.157 m, maks 0.366 m, akhir 0.220 m
+Selisih yaw odom-AMCL : rata-rata |0.68| deg, maks |2.45| deg
+Koreksi map->odom     : translasi maks 0.294 m, akhir 0.269 m; yaw akhir -1.55 deg
+Selisih maks yaw manual vs euler_from_quaternion: 1.27e-14 deg
