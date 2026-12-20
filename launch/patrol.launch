@@ -2,9 +2,9 @@
   <arg name="model" default="$(env TURTLEBOT3_MODEL)"/>
   <arg name="map_file" default="$(find eas_5022231107)/maps/map.yaml"/>
   <arg name="patrol_file" default="$(find eas_5022231107)/config/patrol_points.yaml"/>
-  <arg name="init_x" default="-3.0"/>
-  <arg name="init_y" default="1.0"/>
-  <arg name="init_a" default="0.0"/>
+  <arg name="init_x" default="-2.988"/>
+  <arg name="init_y" default="1.002"/>
+  <arg name="init_a" default="0.008"/>
   <arg name="auto_start" default="true"/>
   <arg name="record" default="true"/>
   <arg name="bag_path" default="$(env HOME)/eas_bags/mission.bag"/>
@@ -37,7 +37,4 @@
 
   <node if="$(arg record)" pkg="rosbag" type="record" name="mission_recorder" output="screen"
         args="-O $(arg bag_path) /odom /amcl_pose /scan /cmd_vel /tf /tf_static /map /move_base/current_goal /move_base/result /patrol_status /obstacle_status"/>
-  <param name="/amcl/initial_pose_x" value="-2.988"/>
-  <param name="/amcl/initial_pose_y" value="1.002"/>
-  <param name="/amcl/initial_pose_a" value="0.008"/>
 </launch>

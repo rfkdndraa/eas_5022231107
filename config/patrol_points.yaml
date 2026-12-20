@@ -1,8 +1,6 @@
 # Titik patroli dalam frame "map" (hasil gmapping Soal 3).
-# PENTING: koordinat map BUKAN koordinat dunia Gazebo. Origin map = posisi spawn robot
-# saat mapping dimulai. Ambil koordinat dari RViz (lihat README, bagian "Mengambil titik patroli").
-#
-# GANTI SEMUA ANGKA DI BAWAH INI dengan koordinat dari peta kamu sendiri.
+# Koordinat diambil dari RViz (Publish Point) pada peta hasil Soal 3.
+# Frame map berimpit dengan koordinat dunia Gazebo; robot spawn di (-2.988, 1.002).
 # Syarat soal: minimal 4 titik, minimal 3 ruangan berbeda, lalu kembali ke titik awal.
 
 frame_id: map

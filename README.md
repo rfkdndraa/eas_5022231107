@@ -7,12 +7,15 @@ Robot memetakan rumah (gmapping), melokalisasi diri (AMCL), mengunjungi titik pa
 
 ```
 eas_5022231107/
-├── scripts/   mission_manager.py, safety_monitor.py, metrics_logger.py
+├── scripts/   mission_manager.py, safety_monitor.py, metrics_logger.py (node misi)
+│              collect_waypoints.py (alat bantu ambil titik dari RViz)
 ├── msg/       ObstacleStatus.msg, PatrolStatus.msg
 ├── srv/       StartPatrol.srv
 ├── launch/    mapping.launch (Soal 3), patrol.launch (Soal 2 & 4)
 ├── config/    patrol_points.yaml
 ├── maps/      map.pgm, map.yaml
+├── tools/     soal5_analisis.py, mission_times.py, which_spawn.py (analisis offline)
+├── results/   hasil misi (CSV) dan gambar
 ├── CMakeLists.txt
 └── package.xml
 ```
@@ -28,7 +31,7 @@ sudo apt install ros-noetic-turtlebot3 ros-noetic-turtlebot3-simulations \
 echo "export TURTLEBOT3_MODEL=burger" >> ~/.bashrc && source ~/.bashrc
 
 cd ~/catkin_ws/src
-git clone <URL_REPO> eas_5022231107
+git clone https://github.com/rfkdndraa/eas_5022231107.git
 cd ~/catkin_ws && catkin_make && source devel/setup.bash
 mkdir -p ~/eas_bags ~/eas_results
 ```
@@ -53,7 +56,7 @@ Tutup T2 (Ctrl+C) agar `mapping.bag` tertutup rapi, lalu cek: `rosbag info ~/eas
 
 ## Mengambil titik patroli
 
-Frame `map` beroriginkan posisi spawn robot saat mapping dimulai, jadi koordinatnya berbeda dari koordinat dunia Gazebo. Ambil titik langsung dari peta:
+Pada TurtleBot3 Gazebo, odometri dimulai dari pose spawn di koordinat dunia (robot spawn di sekitar x = -3, y = 1). Karena gmapping memulai `map` berimpit dengan `odom`, koordinat `map` praktis sama dengan koordinat dunia Gazebo. Ambil titik langsung dari peta:
 
 ```bash
 roslaunch turtlebot3_gazebo turtlebot3_house.launch
@@ -66,7 +69,7 @@ Salin `x, y` ke `config/patrol_points.yaml` (minimal 4 titik, minimal 3 ruangan)
 
 ## Soal 4: Misi patroli
 
-Robot harus di-spawn di posisi yang sama dengan saat mapping, sehingga pose awal AMCL (0, 0, 0) sudah benar.
+Robot harus di-spawn di posisi yang sama dengan saat mapping. Pose awal AMCL sudah diatur di `patrol.launch` (argumen `init_x`, `init_y`, `init_a`, default -2.988, 1.002, 0.008 rad), jadi tidak perlu 2D Pose Estimate.
 
 ```bash
 roslaunch turtlebot3_gazebo turtlebot3_house.launch                                   # T1
@@ -104,6 +107,14 @@ Saat misi berjalan:
 rqt_graph
 rosrun tf view_frames      # menghasilkan frames.pdf di folder aktif
 ```
+
+## Soal 5: Analisis rosbag
+
+```bash
+python3 tools/soal5_analisis.py --bag ~/eas_bags/mission.bag --map maps/map.yaml --out results/soal5
+```
+
+Menghasilkan tabel yaw (rumus manual vs `tf.transformations.euler_from_quaternion`, sampel `/odom` dan `/amcl_pose`), plot lintasan `/odom` vs `/amcl_pose` dengan panah θ di atas peta, plot koreksi `map→odom`, dan ringkasan angka.
 
 ## Jalur komunikasi
 
