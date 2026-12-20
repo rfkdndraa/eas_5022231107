@@ -1,0 +1,43 @@
+<launch>
+  <arg name="model" default="$(env TURTLEBOT3_MODEL)"/>
+  <arg name="map_file" default="$(find eas_5022231107)/maps/map.yaml"/>
+  <arg name="patrol_file" default="$(find eas_5022231107)/config/patrol_points.yaml"/>
+  <arg name="init_x" default="-3.0"/>
+  <arg name="init_y" default="1.0"/>
+  <arg name="init_a" default="0.0"/>
+  <arg name="auto_start" default="true"/>
+  <arg name="record" default="true"/>
+  <arg name="bag_path" default="$(env HOME)/eas_bags/mission.bag"/>
+  <arg name="results_dir" default="$(env HOME)/eas_results"/>
+
+  <!-- Lokalisasi + navigasi -->
+  <include file="$(find turtlebot3_bringup)/launch/turtlebot3_remote.launch">
+    <arg name="model" value="$(arg model)"/>
+  </include>
+  <node pkg="map_server" type="map_server" name="map_server" args="$(arg map_file)"/>
+  <include file="$(find turtlebot3_navigation)/launch/amcl.launch">
+    <arg name="initial_pose_x" value="$(arg init_x)"/>
+    <arg name="initial_pose_y" value="$(arg init_y)"/>
+    <arg name="initial_pose_a" value="$(arg init_a)"/>
+  </include>
+  <include file="$(find turtlebot3_navigation)/launch/move_base.launch">
+    <arg name="model" value="$(arg model)"/>
+  </include>
+
+  <!-- Node misi -->
+  <node pkg="eas_5022231107" type="mission_manager.py" name="mission_manager" output="screen">
+    <rosparam file="$(arg patrol_file)" command="load"/>
+    <param name="auto_start" value="$(arg auto_start)"/>
+    <param name="results_file" value="$(arg results_dir)/patrol_results.csv"/>
+  </node>
+  <node pkg="eas_5022231107" type="safety_monitor.py" name="safety_monitor" output="screen"/>
+  <node pkg="eas_5022231107" type="metrics_logger.py" name="metrics_logger" output="screen">
+    <param name="summary_file" value="$(arg results_dir)/metrics_summary.csv"/>
+  </node>
+
+  <node if="$(arg record)" pkg="rosbag" type="record" name="mission_recorder" output="screen"
+        args="-O $(arg bag_path) /odom /amcl_pose /scan /cmd_vel /tf /tf_static /map /move_base/current_goal /move_base/result /patrol_status /obstacle_status"/>
+  <param name="/amcl/initial_pose_x" value="-2.988"/>
+  <param name="/amcl/initial_pose_y" value="1.002"/>
+  <param name="/amcl/initial_pose_a" value="0.008"/>
+</launch>

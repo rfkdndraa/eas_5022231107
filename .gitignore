@@ -1,0 +1,5 @@
+*.bak
+*.bag
+*.active
+__pycache__/
+*.pyc

@@ -1,0 +1,21 @@
+# Titik patroli dalam frame "map" (hasil gmapping Soal 3).
+# PENTING: koordinat map BUKAN koordinat dunia Gazebo. Origin map = posisi spawn robot
+# saat mapping dimulai. Ambil koordinat dari RViz (lihat README, bagian "Mengambil titik patroli").
+#
+# GANTI SEMUA ANGKA DI BAWAH INI dengan koordinat dari peta kamu sendiri.
+# Syarat soal: minimal 4 titik, minimal 3 ruangan berbeda, lalu kembali ke titik awal.
+
+frame_id: map
+goal_timeout: 120.0     # [s] batas waktu per titik sebelum dibatalkan
+max_retries: 1          # percobaan ulang jika gagal/timeout
+return_home: true
+auto_start: true        # true = misi langsung jalan setelah launch; false = tunggu /start_patrol
+start_delay: 5.0        # [s] jeda sebelum mulai, beri waktu AMCL & costmap siap
+
+home: {name: start, x: -2.988, y: 1.002, yaw_deg: 0.5}
+
+waypoints:
+  - {name: P1_kiri_bawah, x: -6.32, y: -2.18, yaw_deg: 90.3}
+  - {name: P2_kiri_atas, x: -6.35, y: 3.58, yaw_deg: -5.4}
+  - {name: P3_kanan_atas, x: 3.43, y: 2.65, yaw_deg: -66.5}
+  - {name: P4_kanan_bawah, x: 5.82, y: -2.84, yaw_deg: 154.0}

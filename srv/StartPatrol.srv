@@ -1,0 +1,9 @@
+# Mulai misi patroli.
+# Jika waypoints kosong -> pakai titik dari parameter (config/patrol_points.yaml).
+# Jika diisi -> titik ini menggantikan titik dari YAML (theta dalam radian, frame map).
+string[] names
+geometry_msgs/Pose2D[] waypoints
+---
+bool success
+string message
+uint32 n_waypoints
